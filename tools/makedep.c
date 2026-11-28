@@ -4256,7 +4256,7 @@ static void output_programs( struct makefile *make )
                 strarray_add( &bundle_files, strmake( "%s/embedded.provisionprofile", appdir ) );
             }
             output( "%s/PkgInfo:\n", obj_dir_path( make, appdir ) );
-            output( "\t%secho -n \"APPL????\" >$@ || (rm -f $@ && false)\n", cmd_prefix( "GEN" ));
+            output( "\t%secho \"APPL????\" >$@ || (rm -f $@ && false)\n", cmd_prefix( "GEN" ));
             strarray_add( &bundle_files, strmake( "%s/PkgInfo", appdir ) );
 
             strarray_addall( &make->all_targets[arch], bundle_files );
