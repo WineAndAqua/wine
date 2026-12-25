@@ -2152,6 +2152,75 @@ static DWORD get_core_id_regs_arm64( struct smbios_wine_id_reg_value_arm64 *regs
     return regidx;
 }
 
+#elif defined(__APPLE__)
+
+static DWORD get_core_id_regs_arm64( struct smbios_wine_id_reg_value_arm64 *regs,
+                                     WORD logical_thread_id )
+{
+    static const struct
+    {
+        const char *name;
+        BYTE reg, shift, value;
+    } features[] =
+    {
+        { "FEAT_FP16",   0, 16, 1 }, { "FEAT_FP16",   0, 20, 1 },
+        { "FEAT_DIT",    0, 48, 1 }, { "FEAT_CSV2",   0, 56, 1 },
+        { "FEAT_CSV3",   0, 60, 1 },
+        { "FEAT_BTI",    1,  0, 1 }, { "FEAT_SSBS",   1,  4, 1 },
+        { "FEAT_AES",    2,  4, 1 }, { "FEAT_PMULL",  2,  4, 2 },
+        { "FEAT_SHA1",   2,  8, 1 }, { "FEAT_SHA256", 2, 12, 1 },
+        { "FEAT_SHA512", 2, 12, 2 }, { "FEAT_CRC32",  2, 16, 1 },
+        { "FEAT_LSE",    2, 20, 2 }, { "FEAT_RDM",    2, 28, 1 },
+        { "FEAT_SHA3",   2, 32, 1 }, { "FEAT_DotProd", 2, 44, 1 },
+        { "FEAT_FHM",    2, 48, 1 }, { "FEAT_FlagM",  2, 52, 1 },
+        { "FEAT_FlagM2", 2, 52, 2 },
+        { "FEAT_DPB",    3,  0, 1 }, { "FEAT_DPB2",   3,  0, 2 },
+        { "FEAT_JSCVT",  3, 12, 1 }, { "FEAT_FCMA",   3, 16, 1 },
+        { "FEAT_LRCPC",  3, 20, 1 }, { "FEAT_LRCPC2", 3, 20, 2 },
+        { "FEAT_FRINTTS", 3, 32, 1 }, { "FEAT_SB",     3, 36, 1 },
+        { "FEAT_SPECRES", 3, 40, 1 }, { "FEAT_SPECRES2", 3, 40, 2 },
+        { "FEAT_BF16",   3, 44, 1 }, { "FEAT_EBF16",  3, 44, 2 },
+        { "FEAT_I8MM",   3, 52, 1 },
+        { "FEAT_WFxT",   4,  0, 1 }, { "FEAT_RPRES",  4,  4, 1 },
+        { "FEAT_HBC",    4, 20, 1 }, { "FEAT_CSSC",   4, 52, 1 },
+        { "FEAT_ECV",    5, 60, 1 }, { "FEAT_AFP",    6, 44, 1 },
+        { "FEAT_LSE2",   7, 32, 1 },
+    };
+    static const WORD reg_ids[] = { 0x4020, 0x4021, 0x4030, 0x4031,
+                                    0x4032, 0x4038, 0x4039, 0x403a };
+    UINT64 values[ARRAY_SIZE(reg_ids)] = {0x11}, line_size;
+    unsigned int i;
+    size_t size = sizeof(line_size);
+    DWORD count = 0;
+
+    /* Use the same synthetic MIDR as the SMBIOS processor record. */
+    regs[count++] = (struct smbios_wine_id_reg_value_arm64){ 0x4000, cpu_id };
+
+    /* EL0 and EL1 support AArch64. macOS doesn't permit EL0 reads of these
+     * registers, so report only sysctl features rather than guessing per-core values. */
+    for (i = 0; i < ARRAY_SIZE(features); i++)
+    {
+        unsigned int shift = features[i].shift, idx = features[i].reg;
+        if (has_feature( features[i].name ) && ((values[idx] >> shift) & 0xf) < features[i].value)
+        {
+            values[idx] &= ~(0xfull << shift);
+            values[idx] |= (UINT64)features[i].value << shift;
+        }
+    }
+    for (i = 0; i < ARRAY_SIZE(reg_ids); i++)
+        regs[count++] = (struct smbios_wine_id_reg_value_arm64){ reg_ids[i], values[i] };
+
+    if (!sysctlbyname( "hw.cachelinesize", &line_size, &size, NULL, 0 ) &&
+        size == sizeof(line_size) && line_size >= 4 && line_size <= (4u << 15) &&
+        !(line_size & (line_size - 1)))
+    {
+        unsigned int shift = 0;
+        while ((line_size >>= 1) > 2) shift++;
+        regs[count++] = (struct smbios_wine_id_reg_value_arm64){ 0x5801, (UINT64)shift << 16 };
+    }
+    return count;
+}
+
 #else
 
 static DWORD get_core_id_regs_arm64( struct smbios_wine_id_reg_value_arm64 *regs,
