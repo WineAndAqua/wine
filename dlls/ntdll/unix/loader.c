@@ -2115,6 +2115,7 @@ static int pre_exec(void)
         setenv( "DYLD_LIBRARY_PATH", path, 1 );
         return 1;
     }
+    if (sysconf( _SC_PAGESIZE ) > 4096) return 1;
 #ifdef HAVE_WINE_PRELOADER
     return 1;
 #else
